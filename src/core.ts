@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { atomicJSON, isMissing, isRecord, ProxyError } from './storage';
-import { downloadNodes, parseNodes } from './subscription';
+import { downloadNodes, parseNodes, parseSubscription } from './subscription';
 import type { Node } from './subscription';
 
 const group = 'MAGPIE-EGRESS';
@@ -50,8 +50,15 @@ export class Core {
     }
   }
 
-  async import(link: string) {
-    const nodes = await downloadNodes(link);
+  async import(link: string, proxy = '') {
+    await this.apply(await downloadNodes(link, proxy));
+  }
+
+  async importFile(text: string) {
+    await this.apply(parseSubscription(text));
+  }
+
+  private async apply(nodes: readonly Node[]) {
     const first = nodes[0];
     if (!first) throw new ProxyError('订阅没有可用节点。');
     const previous = this.profile;

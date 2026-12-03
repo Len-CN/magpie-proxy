@@ -25,6 +25,13 @@
           <label for="nodes">出口节点</label>
           <select id="nodes" disabled><option>正在读取…</option></select>
         </div>
+        <div class="setting">
+          <label for="subscription-file">订阅文件</label>
+          <div class="subscription-controls">
+            <input id="subscription-file" type="file" accept=".yaml,.yml,application/yaml,text/yaml" aria-label="选择 Clash 或 Mihomo YAML 文件">
+            <button id="import-file" type="button">导入文件</button>
+          </div>
+        </div>
       </div>
       <div class="feedback">
         <p id="status" role="status">正在读取代理设置…</p>

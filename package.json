@@ -9,6 +9,10 @@
   "scripts": { "typecheck": "tsc --noEmit" },
   "magpie": {
     "name": "供应商代理",
+    "options": [
+      { "name": "mihomo", "type": "text", "label": "Mihomo 路径", "placeholder": "mihomo" },
+      { "name": "subscriptionProxy", "type": "text", "label": "订阅下载代理", "placeholder": "http://127.0.0.1:7890" }
+    ],
     "page": {
       "title": "供应商代理",
       "file": "page/index.html",

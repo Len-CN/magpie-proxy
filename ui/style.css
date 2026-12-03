@@ -83,6 +83,17 @@ input, select, button {
   border-radius: var(--radius);
 }
 select { padding-inline-end: 8px; text-overflow: ellipsis; }
+input[type="file"] { padding: 3px 6px; }
+input[type="file"]::file-selector-button {
+  min-height: 26px;
+  margin-inline-end: 8px;
+  padding: 2px 8px;
+  color: var(--fg);
+  background: var(--card);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
 input { caret-color: var(--accent); }
 input::placeholder { color: var(--muted); opacity: 1; }
 button { white-space: nowrap; }

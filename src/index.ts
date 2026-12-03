@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { Core } from './core';
 import { isRecord, providerList, ProxyError, setProvider } from './storage';
-import { readLimited } from './subscription';
+import { readLimited, subscriptionLimit, subscriptionProxy } from './subscription';
 
 const ui = join(import.meta.dir, '../ui');
 const defaultPort = 35471;
@@ -30,7 +30,7 @@ export async function providerProxy({ directory }: { directory: string }, option
   }
 
   const server = Bun.serve({
-    hostname: '127.0.0.1', port, idleTimeout: 45, maxRequestBodySize: 8192,
+    hostname: '127.0.0.1', port, idleTimeout: 45, maxRequestBodySize: subscriptionLimit,
     async fetch(request) {
       const url = new URL(request.url);
       if (request.headers.get('Host') !== local) return new Response(null, { status: 403 });
@@ -57,12 +57,16 @@ export async function providerProxy({ directory }: { directory: string }, option
         if (busy) return json({ error: '已有操作在执行，请稍后重试。' }, 409);
         busy = true;
         try {
+          if (request.headers.get('Content-Type') === 'application/yaml') {
+            await core.importFile(await readLimited(request.body, subscriptionLimit));
+            return json(await snapshot());
+          }
           const input: unknown = JSON.parse(await readLimited(request.body, 8192));
           if (!isRecord(input)) throw new ProxyError('无效的操作。');
           switch (input.action) {
             case 'import':
               if (typeof input.link !== 'string') throw new ProxyError('请填写订阅链接。');
-              await core.import(input.link.trim());
+              await core.import(input.link.trim(), subscriptionProxy(isRecord(options) ? options.subscriptionProxy : undefined));
               break;
             case 'select':
               if (typeof input.node !== 'string') throw new ProxyError('请选择节点。');

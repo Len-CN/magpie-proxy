@@ -9,11 +9,11 @@
 1. 从仓库页面的 **Code → Download ZIP** 下载插件，解压到一个固定目录。
 2. 从 [Mihomo 官方发布页](https://github.com/MetaCubeX/mihomo/releases) 下载适合电脑的 Windows 版本，解压并将程序命名为 `mihomo.exe`。
 3. 打开 Magpie 的 **插件 → 添加插件**，选择解压后含 `package.json` 的目录。
-4. 在该插件的 **JSON 选项**里填入 `mihomo.exe` 的完整路径，例如 `{"mihomo":"C:/Tools/mihomo.exe"}`。如果已把 Mihomo 加入 `PATH`，可以跳过这一步；新修改的 `PATH` 要在完全退出并重启 Magpie 后才会生效。
+4. 如需使用本机的 HTTP 代理下载订阅，在该插件的 **JSON 选项**中填写代理地址，例如 `{"mihomo":"C:/Tools/mihomo.exe","subscriptionProxy":"http://127.0.0.1:7890"}`。代理只用于下载订阅，不会用于模型流量。也可以先从代理客户端导出 YAML 文件，在插件页选择文件导入。
 
 ## 开始使用
 
-1. 在 Magpie 侧栏打开 **供应商代理**，粘贴 HTTPS 订阅链接，点击 **导入订阅**。
+1. 在 Magpie 侧栏打开 **供应商代理**，粘贴 HTTPS 订阅链接并点击 **导入订阅**；或选择本地 Clash/Mihomo YAML 文件后点击 **导入文件**。
 2. 选择一个出口节点。所有开启代理的供应商共享这个节点。
 3. 找到想调整的供应商，选择 **开启 · 代理** 或 **关闭 · 直连**。关闭会显式绕过 Magpie 的全局代理。不修改其他供应商的设置。
 
@@ -24,7 +24,7 @@
 | 问题 | 处理方式 |
 | --- | --- |
 | 找不到 Mihomo | 检查插件选项里的完整路径，再重新打开插件页。 |
-| 导入失败或超时 | 确认这台电脑能访问订阅地址。订阅必须以 HTTPS 直接返回含 `proxies` 节点列表的 Clash/Mihomo YAML；不支持重定向、Base64 节点列表或仅含 `proxy-providers` 的配置。 |
+| 导入失败或超时 | 确认这台电脑能访问订阅地址。订阅必须最终返回含 `proxies` 节点列表的 Clash/Mihomo YAML；支持最多 5 次 HTTPS 重定向，不支持 Base64 节点列表或仅含 `proxy-providers` 的配置。网络需通过 FlClash 时，在插件 JSON 选项中设置 `subscriptionProxy` 为其本机 HTTP/Mixed 端口。 |
 | 供应商不在列表里 | 从 Magpie 原生供应商设置里保存一次，再回来打开插件页。 |
 | 已开启代理但不生效 | 检查该账号或 API Key 有没有独立设置代理；它们优先于供应商设置。 |
 

@@ -1,5 +1,7 @@
 const link = document.getElementById('link');
 const importButton = document.getElementById('import-button');
+const subscriptionFile = document.getElementById('subscription-file');
+const importFileButton = document.getElementById('import-file');
 const nodes = document.getElementById('nodes');
 const providers = document.getElementById('providers');
 const status = document.getElementById('status');
@@ -70,6 +72,50 @@ async function call(payload) {
   return result;
 }
 
+async function callFile(text) {
+  const response = await fetch('api', {
+    method: 'POST',
+    headers: { 'X-Proxy-Session': token, 'Content-Type': 'application/yaml' },
+    body: text,
+    signal: AbortSignal.timeout(35000),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || '无法导入订阅文件。');
+  return result;
+}
+
+async function importFile() {
+  const file = subscriptionFile.files?.[0];
+  if (busy) return;
+  if (!file) {
+    report('请选择 Clash/Mihomo YAML 文件。', true);
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    report('订阅文件不能超过 2 MiB。', true);
+    return;
+  }
+  busy = true;
+  const controls = [...document.querySelectorAll('button, select, input')];
+  const disabled = controls.map(control => control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+  report('正在读取订阅文件并启动 Mihomo…');
+  try {
+    state = await callFile(await file.text());
+    subscriptionFile.value = '';
+    reload.hidden = true;
+    report(state.issue || '', Boolean(state.issue));
+  } catch (error) {
+    report(error instanceof Error ? error.message : '无法导入订阅文件。', true);
+    reload.hidden = false;
+  } finally {
+    busy = false;
+    controls.forEach((control, index) => { control.disabled = disabled[index]; });
+    render();
+    importFileButton.focus({ preventScroll: true });
+  }
+}
+
 async function update(payload, focusId) {
   if (busy) return;
   busy = true;
@@ -95,9 +141,13 @@ async function update(payload, focusId) {
 
 // Magpie 的 iframe 沙箱允许脚本，但不允许表单提交。
 importButton.addEventListener('click', () => {
-  if (busy || !link.reportValidity()) return;
+  if (busy || !link.value.trim()) {
+    if (!busy) report('请填写 HTTPS 订阅链接。', true);
+    return;
+  }
   void update({ action: 'import', link: link.value }, importButton.id);
 });
+importFileButton.addEventListener('click', () => void importFile());
 link.addEventListener('keydown', event => {
   if (event.key !== 'Enter' || event.isComposing) return;
   event.preventDefault();
