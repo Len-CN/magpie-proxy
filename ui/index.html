@@ -14,13 +14,13 @@
     <section aria-labelledby="connection-title">
       <h2 id="connection-title">连接</h2>
       <div class="group">
-        <form id="import" class="setting">
+        <div class="setting">
           <label for="link">订阅链接</label>
           <div class="subscription-controls">
             <input id="link" type="password" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false" maxlength="4096" required>
-            <button id="import-button" class="primary" type="submit">导入订阅</button>
+            <button id="import-button" class="primary" type="button">导入订阅</button>
           </div>
-        </form>
+        </div>
         <div class="setting">
           <label for="nodes">出口节点</label>
           <select id="nodes" disabled><option>正在读取…</option></select>

@@ -1,4 +1,3 @@
-const form = document.getElementById('import');
 const link = document.getElementById('link');
 const importButton = document.getElementById('import-button');
 const nodes = document.getElementById('nodes');
@@ -77,7 +76,7 @@ async function update(payload, focusId) {
   const controls = [...document.querySelectorAll('button, select, input')];
   const disabled = controls.map(control => control.disabled);
   for (const control of controls) control.disabled = true;
-  report(payload ? '正在应用设置…' : '正在读取代理设置…');
+  report(payload?.action === 'import' ? '正在下载订阅并启动 Mihomo…' : payload ? '正在应用设置…' : '正在读取代理设置…');
   try {
     state = await call(payload);
     if (payload?.action === 'import') link.value = '';
@@ -94,9 +93,15 @@ async function update(payload, focusId) {
   }
 }
 
-form.addEventListener('submit', event => {
-  event.preventDefault();
+// Magpie 的 iframe 沙箱允许脚本，但不允许表单提交。
+importButton.addEventListener('click', () => {
+  if (busy || !link.reportValidity()) return;
   void update({ action: 'import', link: link.value }, importButton.id);
+});
+link.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  importButton.click();
 });
 nodes.addEventListener('change', () => void update({ action: 'select', node: nodes.value }, nodes.id));
 reload.addEventListener('click', () => void update());
