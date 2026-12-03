@@ -42,9 +42,10 @@ export async function providerList(path: string, endpoint: string) {
   const { providers } = await catalog(path);
   return providers.flatMap((value: unknown) => {
     if (!isRecord(value) || typeof value.id !== 'string') return [];
+    const name = typeof value.name === 'string' ? value.name.trim() : '';
     return [{
       id: value.id,
-      name: typeof value.name === 'string' ? value.name : value.id,
+      name: name || value.id,
       mode: value.proxy === endpoint ? 'proxy' : value.proxy === 'direct' ? 'direct' : 'existing',
       overrides: isRecord(value.accountProxies) && Object.values(value.accountProxies).some(Boolean),
     }];

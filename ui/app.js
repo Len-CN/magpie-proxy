@@ -22,7 +22,7 @@ function render() {
   const oldFocus = document.activeElement?.id;
   const rows = state.providers.map((provider, index) => {
     const row = document.createElement('div');
-    row.className = 'provider';
+    row.className = 'setting provider';
     const label = document.createElement('label');
     label.textContent = provider.name;
     if (provider.overrides) {
@@ -49,7 +49,13 @@ function render() {
     return row;
   });
   providers.replaceChildren(...rows);
-  if (!rows.length) providers.textContent = '请先在 Magpie 的供应商页面保存供应商。';
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = '请先在 Magpie 的供应商页面保存供应商。';
+    providers.append(empty);
+  }
+  providers.hidden = false;
   if (oldFocus?.startsWith('provider-')) document.getElementById(oldFocus)?.focus({ preventScroll: true });
 }
 
@@ -76,7 +82,7 @@ async function update(payload, focusId) {
     state = await call(payload);
     if (payload?.action === 'import') link.value = '';
     reload.hidden = true;
-    report(state.issue || (state.ready ? '' : '导入 Clash/Mihomo 订阅后可启用代理。'), Boolean(state.issue));
+    report(state.issue || '', Boolean(state.issue));
   } catch (error) {
     report(error instanceof Error ? error.message : '无法连接代理服务。', true);
     reload.hidden = false;
