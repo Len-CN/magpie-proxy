@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="__THEME__">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="proxy-session" content="__SESSION__">
+  <title>供应商代理</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>供应商代理</h1>
+    <form id="import">
+      <label for="link">订阅链接</label>
+      <div class="inline">
+        <input id="link" type="password" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false" maxlength="4096" required>
+        <button id="import-button" class="primary">导入订阅</button>
+      </div>
+    </form>
+    <p id="status" role="status" aria-live="polite">正在读取代理设置…</p>
+    <button id="reload" type="button" hidden>重新读取</button>
+    <section aria-labelledby="node-title">
+      <h2 id="node-title">出口节点</h2>
+      <select id="nodes" aria-label="出口节点" disabled><option>正在读取…</option></select>
+    </section>
+    <section aria-labelledby="provider-title">
+      <h2 id="provider-title">供应商</h2>
+      <div id="providers" aria-live="polite"></div>
+    </section>
+  </main>
+</body>
+</html>

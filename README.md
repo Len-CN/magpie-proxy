@@ -1,0 +1,48 @@
+# Magpie 供应商代理
+
+让需要代理的模型供应商走代理，其他供应商继续直连。例如，你可以只给一个连不上的供应商开启代理，不必更改电脑的系统代理设置。
+
+## 安装（Windows）
+
+你需要 **Magpie、Mihomo 和一条 Clash/Mihomo 订阅链接**。插件已在 Windows 上的 Magpie 0.1.5057 和 Mihomo 1.19.34 验证。
+
+1. 从仓库页面的 **Code → Download ZIP** 下载插件，解压到一个固定目录。
+2. 从 [Mihomo 官方发布页](https://github.com/MetaCubeX/mihomo/releases) 下载适合电脑的 Windows 版本，解压并将程序命名为 `mihomo.exe`。
+3. 打开 Magpie 的 **插件 → 添加插件**，选择解压后含 `package.json` 的目录。
+4. 在该插件的 **JSON 选项**里填入 `mihomo.exe` 的完整路径，例如 `{"mihomo":"C:/Tools/mihomo.exe"}`。如果已把 Mihomo 加入 `PATH`，可以跳过这一步；新修改的 `PATH` 要在完全退出并重启 Magpie 后才会生效。
+
+## 开始使用
+
+1. 在 Magpie 侧栏打开 **供应商代理**，粘贴 HTTPS 订阅链接，点击 **导入订阅**。
+2. 选择一个出口节点。所有开启代理的供应商共享这个节点。
+3. 找到想调整的供应商，选择 **开启 · 代理** 或 **关闭 · 直连**。关闭会显式绕过 Magpie 的全局代理。不修改其他供应商的设置。
+
+每次启动 Magpie 后，先打开一次插件页来启动 Mihomo。插件不运行时，已开启代理的供应商**不会自动改走直连**。切换节点只影响新连接。
+
+## 遇到问题
+
+| 问题 | 处理方式 |
+| --- | --- |
+| 找不到 Mihomo | 检查插件选项里的完整路径，再重新打开插件页。 |
+| 导入失败或超时 | 确认这台电脑能访问订阅地址。订阅必须以 HTTPS 直接返回含 `proxies` 节点列表的 Clash/Mihomo YAML；不支持重定向、Base64 节点列表或仅含 `proxy-providers` 的配置。 |
+| 供应商不在列表里 | 从 Magpie 原生供应商设置里保存一次，再回来打开插件页。 |
+| 已开启代理但不生效 | 检查该账号或 API Key 有没有独立设置代理；它们优先于供应商设置。 |
+
+节点不会自动更新；需要刷新时重新导入订阅即可。请勿分享订阅链接，或分享 Magpie 配置目录里的 `provider-proxy` 文件夹：插件不保存链接，但该文件夹可能包含节点凭据。
+
+## 停用或卸载
+
+**先调整正在使用插件代理的供应商，再卸载插件。** 可以在插件里设为 **关闭 · 直连**，也可以在 Magpie 原生设置中恢复原来的代理或继承全局代理。否则，供应商可能仍会尝试连接已停止的本地代理。
+
+## 开发与许可
+
+开发校验使用 Bun 1.4.x。`TEST_MIHOMO` 指向本机 Mihomo 可执行文件；测试只用本地测试节点，不读取日用 Magpie 配置。
+
+```powershell
+bun install --frozen-lockfile
+bun run typecheck
+$env:TEST_MIHOMO = 'C:/Tools/mihomo.exe'
+bun test --timeout 25000 ./tests
+```
+
+插件源码采用 [MIT 许可证](LICENSE)。Mihomo 需单独下载，不随插件分发，遵循其自身许可证。
