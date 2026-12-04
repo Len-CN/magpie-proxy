@@ -69,7 +69,7 @@ export async function providerProxy({ directory }: { directory: string }, option
               await core.import(
                 input.link.trim(),
                 subscriptionProxy(isRecord(options) ? options.subscriptionProxy : undefined),
-                subscriptionDns(isRecord(options) ? options.subscriptionDns : undefined),
+                isRecord(options) ? { dns: subscriptionDns(options.subscriptionDns), hosts: options.subscriptionHosts } : undefined,
               );
               break;
             case 'select':

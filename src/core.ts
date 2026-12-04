@@ -3,7 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { atomicJSON, isMissing, isRecord, ProxyError } from './storage';
 import { downloadNodes, parseNodes, parseSubscription } from './subscription';
-import type { Node } from './subscription';
+import type { Node, SubscriptionResolution } from './subscription';
 
 const group = 'MAGPIE-EGRESS';
 type Profile = { readonly nodes: readonly Node[]; readonly selected: string };
@@ -50,7 +50,7 @@ export class Core {
     }
   }
 
-  async import(link: string, proxy = '', resolver?: URL) {
+  async import(link: string, proxy = '', resolver?: SubscriptionResolution) {
     await this.apply(await downloadNodes(link, proxy, resolver));
   }
 
