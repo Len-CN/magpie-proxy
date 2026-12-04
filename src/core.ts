@@ -36,6 +36,10 @@ export class Core {
     return { nodes: this.profile?.nodes.map(n => n.name) ?? [], selected: this.profile?.selected ?? '', ready: this.running, issue: this.issue };
   }
 
+  setBinary(binary: string) {
+    this.data.binary = binary;
+  }
+
   async restore() {
     await mkdir(this.data.dir, { recursive: true, mode: 0o700 });
     try {

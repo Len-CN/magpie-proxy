@@ -1,6 +1,6 @@
 {
   "name": "magpie-provider-proxy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,7 @@
   "magpie": {
     "name": "供应商代理",
     "options": [
+      { "name": "port", "type": "text", "label": "页面服务端口", "placeholder": "35471" },
       { "name": "mihomo", "type": "text", "label": "Mihomo 路径", "placeholder": "mihomo" },
       { "name": "subscriptionProxy", "type": "text", "label": "订阅下载代理", "placeholder": "http://127.0.0.1:7890" }
     ],

@@ -6,7 +6,7 @@
 
 你需要 **Magpie、Mihomo 和一条 Clash/Mihomo 订阅链接**。插件已在 Windows 上的 Magpie 0.1.5057 和 Mihomo 1.19.34 验证。
 
-1. 从仓库页面的 **Code → Download ZIP** 下载插件，解压到一个固定目录。
+1. 解压插件发布包，或在仓库页面选择 **Code → Download ZIP**，将插件放到一个固定目录。
 2. 从 [Mihomo 官方发布页](https://github.com/MetaCubeX/mihomo/releases) 下载适合电脑的 Windows 版本，解压并将程序命名为 `mihomo.exe`。
 3. 打开 Magpie 的 **插件 → 添加插件**，选择解压后含 `package.json` 的目录。
 4. 如需使用本机的 HTTP 代理下载订阅，在该插件的 **JSON 选项**中填写代理地址，例如 `{"mihomo":"C:/Tools/mihomo.exe","subscriptionProxy":"http://127.0.0.1:7890"}`。代理只用于下载订阅，不会用于模型流量。也可以先从代理客户端导出 YAML 文件，在插件页选择文件导入。
@@ -24,13 +24,16 @@
 | 问题 | 处理方式 |
 | --- | --- |
 | 找不到 Mihomo | 检查插件选项里的完整路径，再重新打开插件页。 |
+| 页面服务端口被占用 | 从 0.1.0 升级时先完全退出 Magpie，再用新版启动一次。若仍冲突，在插件选项的「页面服务端口」填写空闲端口（例如 `35481`）并重新加载；不用结束占用端口的其他程序。不要选 `35472` 或 `35473`，它们分别用于 Mihomo 代理与控制接口。 |
 | 导入失败或超时 | 确认这台电脑能访问订阅地址。订阅必须最终返回含 `proxies` 节点列表的 Clash/Mihomo YAML；支持最多 5 次 HTTPS 重定向，不支持 Base64 节点列表或仅含 `proxy-providers` 的配置。网络需通过 FlClash 时，在插件 JSON 选项中设置 `subscriptionProxy` 为其本机 HTTP/Mixed 端口。 |
 | 供应商不在列表里 | 从 Magpie 原生供应商设置里保存一次，再回来打开插件页。 |
 | 已开启代理但不生效 | 检查该账号或 API Key 有没有独立设置代理；它们优先于供应商设置。 |
 
 节点不会自动更新；需要刷新时重新导入订阅即可。请勿分享订阅链接，或分享 Magpie 配置目录里的 `provider-proxy` 文件夹：插件不保存链接，但该文件夹可能包含节点凭据。
 
-如果订阅域名通过系统 DNS 解析后无法连接，可在插件 JSON 选项中添加 `"subscriptionDns": "https://doh.pub/dns-query"`。它只用于直连下载订阅，解析服务只收到域名和记录类型。订阅请求仍校验原域名的 TLS 证书。配置 `subscriptionProxy` 时，使用代理端的 DNS。
+默认用系统 DNS，不需要提供订阅站的 IP。直连下载按解析结果错开尝试最多 4 个地址，较慢的连接仍有机会在总时限内完成；收到 HTTPS 响应后取消其余尝试。每一跳都校验原域名的 TLS 证书。使用订阅下载代理时，域名交给代理解析。
+
+可选：如果确实需要独立 DNS，可以在插件 JSON 选项中设置 `subscriptionDns` 为支持 DNS JSON A 记录查询的 HTTPS 解析服务 URL。解析服务只收到域名和记录类型，不会收到订阅路径或凭据。
 
 若 DNS 返回的地址不可达，可在 `subscriptionHosts` 里为具体订阅域名指定最多 4 个已验证的 IPv4 地址，例如 `{"subscriptionHosts":{"subscription.example.com":["192.0.2.10","192.0.2.11"]}}`。该域名会优先使用这些地址，仍按原域名验证证书。地址变更后需要更新或移除此配置。
 

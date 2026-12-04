@@ -1,5 +1,6 @@
 import { ProxyError, isRecord } from './storage';
 import { isIP } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export type Node = Readonly<Record<string, unknown> & { name: string; type: string }>;
 
@@ -94,26 +95,32 @@ async function resolveSubscriptionHost(host: string, resolver: URL, signal: Abor
 }
 
 async function fetchResolved(target: URL, addresses: readonly string[], signal: AbortSignal) {
-  for (const [index, address] of addresses.entries()) {
-    const dest = new URL(target);
-    dest.hostname = address;
-    const last = index === addresses.length - 1;
-    const attempt = new AbortController();
-    const timer = last ? undefined : setTimeout(() => attempt.abort(), 3500);
-    try {
-      return await fetch(dest, {
+  const attempts = addresses.map(() => new AbortController());
+  let winner: AbortController | undefined;
+  try {
+    const result = await Promise.any(addresses.map(async (address, index) => {
+      const controller = attempts[index];
+      if (!controller) throw new ProxyError('缺少订阅连接。');
+      const attempt = AbortSignal.any([signal, controller.signal]);
+      if (index) await delay(index * 1500, undefined, { signal: attempt });
+      const dest = new URL(target);
+      dest.hostname = isIP(address) === 6 ? `[${address}]` : address;
+      const response = await fetch(dest, {
         proxy: '', redirect: 'manual', keepalive: false,
-        signal: AbortSignal.any([signal, attempt.signal]),
+        signal: attempt,
         headers: { Host: target.host, 'User-Agent': 'clash.meta' },
         tls: { serverName: target.hostname },
       });
-    } catch (error) {
-      if (last || signal.aborted) throw error;
-    } finally {
-      clearTimeout(timer);
-    }
+      return { controller, response };
+    }));
+    winner = result.controller;
+    return result.response;
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    for (const controller of attempts) if (controller !== winner) controller.abort();
   }
-  throw new ProxyError('订阅 DNS 未返回可用的 IPv4 地址。');
 }
 
 export type SubscriptionResolution = { readonly dns?: URL | undefined; readonly hosts?: unknown };
@@ -122,7 +129,7 @@ export async function downloadNodes(link: string, proxy = '', resolver?: URL | S
   const url = URL.parse(link);
   if (!url || url.protocol !== 'https:' || url.username || url.password) throw new ProxyError('请输入 HTTPS 订阅链接。');
   let readingBody = false;
-  let usingCustomAddress = false;
+  let usingResolvedAddress = false;
   const resolution = resolver instanceof URL ? { dns: resolver } : resolver;
   try {
     const signal = AbortSignal.timeout(18000);
@@ -144,9 +151,20 @@ export async function downloadNodes(link: string, proxy = '', resolver?: URL | S
             if (error instanceof ProxyError) throw error;
             throw new ProxyError(dnsSignal.aborted ? '订阅 DNS 查询超时。请检查解析服务。' : '订阅 DNS 查询失败。请检查解析服务。');
           });
+        } else {
+          // 使用系统解析，不把订阅域名交给预设的第三方 DNS。
+          const records = await new Promise<Bun.DNSLookup[]>((resolve, reject) => {
+            const aborted = () => reject(signal.reason);
+            signal.throwIfAborted();
+            signal.addEventListener('abort', aborted, { once: true });
+            void Bun.dns.lookup(target.hostname, { backend: 'system' }).then(resolve, reject)
+              .finally(() => signal.removeEventListener('abort', aborted));
+          });
+          addresses = [...new Set(records.map(record => record.address))].slice(0, 4);
+          if (!addresses.length) throw new ProxyError('系统 DNS 未返回可用的订阅站地址。');
         }
       }
-      usingCustomAddress = !!addresses;
+      usingResolvedAddress = !!addresses;
       response = addresses
         ? await fetchResolved(target, addresses, signal)
         : await fetch(target, { proxy, headers: { 'User-Agent': 'clash.meta' }, redirect: 'manual', signal });
@@ -169,10 +187,10 @@ export async function downloadNodes(link: string, proxy = '', resolver?: URL | S
     if (error instanceof ProxyError) throw error;
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
       if (readingBody) throw new ProxyError('读取订阅正文超时。请重试或导入 YAML 文件。');
-      if (usingCustomAddress) throw new ProxyError('连接订阅站超时。请重试或导入 YAML 文件。');
+      if (usingResolvedAddress) throw new ProxyError('连接订阅站超时。请重试或导入 YAML 文件。');
       throw new ProxyError(proxy ? '经订阅代理下载超时。请检查客户端是否运行，或导入 YAML 文件。' : '直连下载订阅超时。请配置订阅代理，或导入 YAML 文件。');
     }
-    if (usingCustomAddress) throw new ProxyError('无法连接订阅站。请检查域名地址或导入 YAML 文件。');
+    if (usingResolvedAddress) throw new ProxyError('无法连接订阅站。请检查网络或导入 YAML 文件。');
     throw new ProxyError(proxy ? '无法通过订阅代理下载。请检查客户端和代理端口。' : '无法直连下载订阅。请配置订阅代理，或导入 YAML 文件。');
   }
 }

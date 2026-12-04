@@ -78,3 +78,17 @@ test('经本机 HTTP CONNECT 代理跟随 HTTPS 订阅重定向', async () => {
     await Promise.all([target.stop(true), new Promise<void>(resolve => proxy.close(() => resolve()))]);
   }
 });
+
+test('较慢的首个订阅地址在备用地址无响应时仍能完成下载', async () => {
+  if (!certificate || !key) throw new Error('测试需要 TEST_TLS_CERT 和 TEST_TLS_KEY。');
+  const tls = { cert: Bun.file(certificate), key: Bun.file(key) };
+  const first = Bun.serve({ hostname: '127.0.0.1', port: 0, tls, async fetch() {
+    // 模拟超过旧版首地址 3.5 秒时限的 TLS 上游响应。
+    await Bun.sleep(4000);
+    return new Response('proxies:\n  - {name: slow-node, type: http, server: localhost, port: 8080}');
+  } });
+  try {
+    const nodes = await downloadNodes(`https://subscription.example.test:${first.port}/`, '', { hosts: { 'subscription.example.test': ['127.0.0.1', '127.0.0.2'] } });
+    expect(nodes.map(n => n.name)).toEqual(['slow-node']);
+  } finally { await first.stop(true); }
+});

@@ -1,6 +1,8 @@
 import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Core } from './core';
-import { isRecord, providerList, ProxyError, setProvider } from './storage';
+import { atomicJSON, isMissing, isRecord, providerList, ProxyError, setProvider } from './storage';
 import { readLimited, subscriptionDns, subscriptionLimit, subscriptionProxy } from './subscription';
 
 const ui = join(import.meta.dir, '../ui');
@@ -9,31 +11,71 @@ const proxyPort = 35472;
 const controllerPort = 35473;
 
 function pagePort(opts: unknown) {
-  const port = isRecord(opts) && (typeof opts.port === 'number' || typeof opts.port === 'string') ? Number(opts.port) : defaultPort;
-  return Number.isInteger(port) && port > 0 && port < 65536 ? port : defaultPort;
+  if (!isRecord(opts) || opts.port === undefined || opts.port === '') return defaultPort;
+  const port = Number(opts.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === proxyPort || port === controllerPort) throw new ProxyError('页面服务端口须为 1 至 65535 的整数，且不能使用 Mihomo 的 35472 或 35473。');
+  return port;
 }
+
+type PageService = Awaited<ReturnType<typeof startService>>;
+const services = new Map<string, Promise<PageService>>();
 
 export async function providerProxy({ directory }: { directory: string }, options?: unknown) {
   const port = pagePort(options);
+  const previous = services.get(directory);
+  const next = (async () => {
+    const active = await previous;
+    if (active?.port === port && !active.closed) { active.configure(options); return active; }
+    if (active) await active.close();
+    return startService(directory, port, options);
+  })();
+  services.set(directory, next);
+  try {
+    await next;
+  } catch (error) {
+    if (services.get(directory) === next) services.delete(directory);
+    throw error;
+  }
+  return {};
+}
+
+async function startService(directory: string, port: number, initialOptions: unknown) {
+  let options = initialOptions;
   const token = crypto.randomUUID();
   const providerPath = join(directory, 'providers.json');
   const binary = isRecord(options) && typeof options.mihomo === 'string' ? options.mihomo : 'mihomo';
   const core = new Core({ dir: join(directory, 'provider-proxy'), binary, proxyPort, controllerPort });
   const local = `127.0.0.1:${port}`;
+  const stateDir = join(directory, 'provider-proxy');
+  const lease = join(stateDir, `page-${port}.json`);
+  const leaseKey = crypto.randomUUID();
+  const proof = (key: string, nonce: string) => createHmac('sha256', key).update(`release:${local}:${nonce}`).digest('hex');
   const responsePolicy = `default-src 'none'; script-src 'self' http://${local}; style-src 'self' http://${local}; connect-src 'self' http://${local}; base-uri 'none'; form-action 'none'`;
   const responseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
   const originHeaders = { ...responseHeaders, 'Access-Control-Allow-Origin': 'null', 'Access-Control-Allow-Headers': 'X-Proxy-Session, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
   let busy = false;
+  let closing = false;
+  let ready = false;
 
   async function snapshot() {
     return { ...core.status, providers: await providerList(providerPath, core.endpoint) };
   }
 
-  const server = Bun.serve({
+  const listen = () => Bun.serve({
     hostname: '127.0.0.1', port, idleTimeout: 45, maxRequestBodySize: subscriptionLimit,
     async fetch(request) {
+      if (closing || !ready) return new Response(null, { status: 503 });
       const url = new URL(request.url);
       if (request.headers.get('Host') !== local) return new Response(null, { status: 403 });
+      if (url.pathname === '/_handoff' && request.method === 'POST' && !request.headers.has('Origin')) {
+        const nonce = request.headers.get('X-Handoff-Nonce') ?? '';
+        const signature = request.headers.get('X-Handoff-Proof') ?? '';
+        if (!/^[\da-f-]{36}$/.test(nonce) || !/^[\da-f]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(signature), Buffer.from(proof(leaseKey, nonce)))) return new Response(null, { status: 403 });
+        if (busy) return new Response(null, { status: 409 });
+        closing = true;
+        setTimeout(() => { void close(); }, 0);
+        return new Response(null, { status: 202 });
+      }
       if (request.method === 'GET') {
         if (url.pathname === '/') {
           const theme = url.searchParams.get('theme') === 'dark' ? 'dark' : 'light';
@@ -93,10 +135,55 @@ export async function providerProxy({ directory }: { directory: string }, option
       }
     },
   });
+  const deadline = Date.now() + 4000;
+  let offered = false;
+  let server: ReturnType<typeof listen>;
+  for (;;) {
+    try {
+      server = listen();
+      break;
+    } catch (error) {
+      if (!isRecord(error) || error.code !== 'EADDRINUSE') throw error;
+      if (!offered) {
+        let old: unknown;
+        try { old = await Bun.file(lease).json(); } catch (readError) {
+          if (!isMissing(readError) && !(readError instanceof SyntaxError)) throw readError;
+        }
+        if (typeof old === 'string') {
+          const nonce = crypto.randomUUID();
+          const reply = await fetch(`http://${local}/_handoff`, { method: 'POST', proxy: '', redirect: 'error', signal: AbortSignal.timeout(500), headers: { 'X-Handoff-Nonce': nonce, 'X-Handoff-Proof': proof(old, nonce) } }).catch(() => undefined);
+          await reply?.body?.cancel();
+          offered = reply?.status !== 409;
+        }
+      }
+      if (Date.now() >= deadline) throw new ProxyError(`页面服务端口 ${port} 被占用。请在插件选项中更改「页面服务端口」并重新加载。`);
+      await Bun.sleep(150);
+    }
+  }
+  try {
+    await mkdir(stateDir, { recursive: true, mode: 0o700 });
+    await atomicJSON(lease, leaseKey);
+  } catch (error) {
+    await server.stop(true);
+    throw error;
+  }
   const startup = core.restore();
-  process.once('exit', () => {
-    server.stop(true);
+  ready = true;
+  const onExit = () => {
+    void server.stop(true);
     void core.stop();
-  });
-  return {};
+  };
+  process.once('exit', onExit);
+  async function close() {
+    closing = true;
+    await startup;
+    while (busy) await Bun.sleep(50);
+    await core.stop();
+    await server.stop(true);
+    process.off('exit', onExit);
+  }
+  return { port, get closed() { return closing; }, close, configure(next: unknown) {
+    options = next;
+    core.setBinary(isRecord(next) && typeof next.mihomo === 'string' ? next.mihomo : 'mihomo');
+  } };
 }
