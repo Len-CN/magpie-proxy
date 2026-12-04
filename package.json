@@ -9,6 +9,10 @@
   "scripts": { "typecheck": "tsc --noEmit" },
   "magpie": {
     "name": "供应商代理",
+    "summary": {
+      "zh": "只为选定的 Magpie 模型供应商启用代理，不改变系统代理设置。导入 Clash/Mihomo 订阅后，可测试节点延迟并切换出口。需另行安装 Mihomo。",
+      "en": "Route selected Magpie model providers through a proxy without changing your system proxy settings. Import a Clash/Mihomo subscription to test node latency and switch exits. Requires Mihomo, installed separately."
+    },
     "middleware": "./src/proxy.middleware.js",
     "options": { "port": 35471, "mihomo": "mihomo", "subscriptionProxy": "" },
     "panels": [{ "slot": "settings", "file": "settings/index.html", "title": "供应商代理" }],
