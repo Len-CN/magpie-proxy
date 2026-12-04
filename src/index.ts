@@ -54,6 +54,7 @@ async function startService(directory: string, port: number, initialOptions: unk
   const responseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
   const originHeaders = { ...responseHeaders, 'Access-Control-Allow-Origin': 'null', 'Access-Control-Allow-Headers': 'X-Proxy-Session, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
   let busy = false;
+  let probes = 0;
   let closing = false;
   let ready = false;
 
@@ -71,7 +72,7 @@ async function startService(directory: string, port: number, initialOptions: unk
         const nonce = request.headers.get('X-Handoff-Nonce') ?? '';
         const signature = request.headers.get('X-Handoff-Proof') ?? '';
         if (!/^[\da-f-]{36}$/.test(nonce) || !/^[\da-f]{64}$/.test(signature) || !timingSafeEqual(Buffer.from(signature), Buffer.from(proof(leaseKey, nonce)))) return new Response(null, { status: 403 });
-        if (busy) return new Response(null, { status: 409 });
+        if (busy || probes) return new Response(null, { status: 409 });
         closing = true;
         setTimeout(() => { void close(); }, 0);
         return new Response(null, { status: 202 });
@@ -82,7 +83,7 @@ async function startService(directory: string, port: number, initialOptions: unk
           const html = (await Bun.file(join(ui, 'index.html')).text()).replace('__SESSION__', token).replace('__THEME__', theme);
           return new Response(html, { headers: { ...responseHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': responsePolicy } });
         }
-        if (url.pathname === '/app.js' || url.pathname === '/style.css') {
+        if (['/app.js', '/style.css', '/magpie-base.css'].includes(url.pathname)) {
           return new Response(Bun.file(join(ui, url.pathname.slice(1))), { headers: originHeaders });
         }
       }
@@ -96,16 +97,28 @@ async function startService(directory: string, port: number, initialOptions: unk
         await startup;
         if (request.method === 'GET') return json(await snapshot());
         if (request.method !== 'POST') return json({ error: '方法不受支持。' }, 405);
-        if (busy) return json({ error: '已有操作在执行，请稍后重试。' }, 409);
+        const yaml = request.headers.get('Content-Type') === 'application/yaml';
+        const input: unknown = yaml ? null : JSON.parse(await readLimited(request.body, 8192));
+        if (isRecord(input) && input.action === 'delay') {
+          if (busy || probes >= 4 || closing) return json({ error: '已有操作在执行，请稍后重试。' }, 409);
+          if (typeof input.node !== 'string') throw new ProxyError('请选择节点。');
+          probes++;
+          try { return json({ node: input.node, delay: await core.delay(input.node) }); }
+          finally { probes--; }
+        }
+        if (busy || probes || closing) return json({ error: '已有操作在执行，请稍后重试。' }, 409);
         busy = true;
         try {
-          if (request.headers.get('Content-Type') === 'application/yaml') {
+          if (yaml) {
             await core.importFile(await readLimited(request.body, subscriptionLimit));
             return json(await snapshot());
           }
-          const input: unknown = JSON.parse(await readLimited(request.body, 8192));
           if (!isRecord(input)) throw new ProxyError('无效的操作。');
           switch (input.action) {
+            case 'master':
+              if (typeof input.enabled !== 'boolean') throw new ProxyError('请选择有效的总开关状态。');
+              await core.setEnabled(input.enabled);
+              break;
             case 'import':
               if (typeof input.link !== 'string') throw new ProxyError('请填写订阅链接。');
               await core.import(
@@ -177,7 +190,7 @@ async function startService(directory: string, port: number, initialOptions: unk
   async function close() {
     closing = true;
     await startup;
-    while (busy) await Bun.sleep(50);
+    while (busy || probes) await Bun.sleep(50);
     await core.stop();
     await server.stop(true);
     process.off('exit', onExit);
