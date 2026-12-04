@@ -1,4 +1,5 @@
 import { ProxyError, isRecord } from './storage';
+import { isIP } from 'node:net';
 
 export type Node = Readonly<Record<string, unknown> & { name: string; type: string }>;
 
@@ -66,14 +67,49 @@ export function subscriptionProxy(option: unknown): string {
   return url.href;
 }
 
-export async function downloadNodes(link: string, proxy = '') {
+export function subscriptionDns(option: unknown): URL | undefined {
+  if (option === undefined || option === '') return undefined;
+  const url = typeof option === 'string' ? URL.parse(option) : null;
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.hash) throw new ProxyError('订阅 DNS 须为 HTTPS 解析服务地址。');
+  return url;
+}
+
+async function resolveSubscriptionHost(host: string, resolver: URL, signal: AbortSignal) {
+  const query = new URL(resolver);
+  query.searchParams.set('name', host);
+  query.searchParams.set('type', 'A');
+  const response = await fetch(query, { proxy: '', redirect: 'error', headers: { Accept: 'application/dns-json' }, signal });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ProxyError('订阅 DNS 解析服务返回错误。');
+  }
+  const payload: unknown = JSON.parse(await readLimited(response.body, 32768));
+  const addresses = isRecord(payload) && payload.Status === 0 && Array.isArray(payload.Answer) ? payload.Answer : [];
+  for (const answer of addresses) {
+    if (isRecord(answer) && answer.type === 1 && typeof answer.data === 'string' && isIP(answer.data) === 4) return answer.data;
+  }
+  throw new ProxyError('订阅 DNS 未返回可用的 IPv4 地址。');
+}
+
+export async function downloadNodes(link: string, proxy = '', resolver?: URL) {
   const url = URL.parse(link);
   if (!url || url.protocol !== 'https:' || url.username || url.password) throw new ProxyError('请输入 HTTPS 订阅链接。');
   try {
+    const signal = AbortSignal.timeout(18000);
     let target = url;
     let response: Response;
     for (let redirects = 0; ; redirects++) {
-      response = await fetch(target, { proxy, headers: { 'User-Agent': 'clash.meta' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      const dest = new URL(target);
+      const headers: Record<string, string> = { 'User-Agent': 'clash.meta' };
+      const useDns = !proxy && resolver && target.hostname !== 'localhost' && !isIP(target.hostname.replace(/^\[|\]$/g, ''));
+      if (useDns) {
+        dest.hostname = await resolveSubscriptionHost(target.hostname, resolver, signal);
+        headers.Host = target.host;
+      }
+      response = await fetch(dest, {
+        proxy, headers, redirect: 'manual', signal,
+        ...(useDns ? { keepalive: false, tls: { serverName: target.hostname } } : {}),
+      });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers.get('Location');
       await response.body?.cancel();
@@ -91,8 +127,10 @@ export async function downloadNodes(link: string, proxy = '') {
   } catch (error) {
     if (error instanceof ProxyError) throw error;
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      if (!proxy && resolver) throw new ProxyError('使用订阅 DNS 下载超时。请检查解析服务或导入 YAML 文件。');
       throw new ProxyError(proxy ? '经订阅代理下载超时。请检查客户端是否运行，或导入 YAML 文件。' : '直连下载订阅超时。请配置订阅代理，或导入 YAML 文件。');
     }
+    if (!proxy && resolver) throw new ProxyError('使用订阅 DNS 下载失败。请检查解析服务或导入 YAML 文件。');
     throw new ProxyError(proxy ? '无法通过订阅代理下载。请检查客户端和代理端口。' : '无法直连下载订阅。请配置订阅代理，或导入 YAML 文件。');
   }
 }

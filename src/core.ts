@@ -50,8 +50,8 @@ export class Core {
     }
   }
 
-  async import(link: string, proxy = '') {
-    await this.apply(await downloadNodes(link, proxy));
+  async import(link: string, proxy = '', resolver?: URL) {
+    await this.apply(await downloadNodes(link, proxy, resolver));
   }
 
   async importFile(text: string) {

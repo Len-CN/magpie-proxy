@@ -30,6 +30,8 @@
 
 节点不会自动更新；需要刷新时重新导入订阅即可。请勿分享订阅链接，或分享 Magpie 配置目录里的 `provider-proxy` 文件夹：插件不保存链接，但该文件夹可能包含节点凭据。
 
+如果订阅域名通过系统 DNS 解析后无法连接，可在插件 JSON 选项中添加 `"subscriptionDns": "https://doh.pub/dns-query"`。它只用于直连下载订阅，解析服务只收到域名和记录类型。订阅请求仍校验原域名的 TLS 证书。配置 `subscriptionProxy` 时，使用代理端的 DNS。
+
 ## 停用或卸载
 
 **先调整正在使用插件代理的供应商，再卸载插件。** 可以在插件里设为 **关闭 · 直连**，也可以在 Magpie 原生设置中恢复原来的代理或继承全局代理。否则，供应商可能仍会尝试连接已停止的本地代理。
@@ -42,6 +44,10 @@
 bun install --frozen-lockfile
 bun run typecheck
 $env:TEST_MIHOMO = 'C:/Tools/mihomo.exe'
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$env:TEMP/magpie-test-key.pem" -out "$env:TEMP/magpie-test-cert.pem" -subj '/CN=subscription.example.test' -addext 'subjectAltName=IP:127.0.0.1,DNS:subscription.example.test'
+$env:TEST_TLS_KEY = "$env:TEMP/magpie-test-key.pem"
+$env:TEST_TLS_CERT = "$env:TEMP/magpie-test-cert.pem"
+$env:NODE_EXTRA_CA_CERTS = $env:TEST_TLS_CERT
 bun test --timeout 25000 ./tests
 ```
 

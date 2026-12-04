@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { Core } from './core';
 import { isRecord, providerList, ProxyError, setProvider } from './storage';
-import { readLimited, subscriptionLimit, subscriptionProxy } from './subscription';
+import { readLimited, subscriptionDns, subscriptionLimit, subscriptionProxy } from './subscription';
 
 const ui = join(import.meta.dir, '../ui');
 const defaultPort = 35471;
@@ -66,7 +66,11 @@ export async function providerProxy({ directory }: { directory: string }, option
           switch (input.action) {
             case 'import':
               if (typeof input.link !== 'string') throw new ProxyError('请填写订阅链接。');
-              await core.import(input.link.trim(), subscriptionProxy(isRecord(options) ? options.subscriptionProxy : undefined));
+              await core.import(
+                input.link.trim(),
+                subscriptionProxy(isRecord(options) ? options.subscriptionProxy : undefined),
+                subscriptionDns(isRecord(options) ? options.subscriptionDns : undefined),
+              );
               break;
             case 'select':
               if (typeof input.node !== 'string') throw new ProxyError('请选择节点。');
